@@ -1,0 +1,39 @@
+# QNX SDP 8.0 QEMU x86_64 Minimal IFS Buildfile Fragment for QNX-PulseGuard
+# Build with: mkifs qnx8_qemu_pulseguard.build qnx8_pulseguard.ifs
+
+[virtual=x86_64,bios +compress] .bootstrap = {
+    startup-x86
+    PATH=/proc/boot:/bin:/usr/bin LD_LIBRARY_PATH=/proc/boot:/lib:/usr/lib procnto-smp-instr -v
+}
+
+[+script] .script = {
+    procmgr_symlink ../../proc/boot/libc.so.6 /usr/lib/ldqnx-64.so.2
+    display_msg "Booting QNX Neutrino 8.0 with QNX-PulseGuard (/dev/pulseguard)..."
+    slogger2
+    pipe
+    devc-ser8250 -e -F -b115200 &
+    reopen /dev/ser1
+
+    # Start QNX-PulseGuard Microkernel Resource Manager in background
+    /proc/boot/qnx_pulseguard_resmgr &
+    waitfor /dev/pulseguard 3
+
+    display_msg "QNX-PulseGuard online at /dev/pulseguard"
+    [+session] /proc/boot/ksh -l
+}
+
+[type=link] /bin/sh = /proc/boot/ksh
+[type=link] /tmp = /dev/shmem
+
+libc.so
+libgcc_s.so.1
+
+[data=c]
+devc-ser8250
+slogger2
+pipe
+ksh
+cat
+echo
+sleep
+qnx_pulseguard_resmgr
