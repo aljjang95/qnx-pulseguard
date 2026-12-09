@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QNX-PulseGuard (/dev/pulseguard) — QNX Neutrino 8.0 Microkernel Resource-Manager Watchdog</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    body { background: #050811; color: #f1f5f9; font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+    .panel { background: #0c1322; border: 1px solid rgba(56, 189, 248, 0.22); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); }
+    .mono { font-variant-numeric: tabular-nums; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .term-bg { background: #03060c; border: 1px solid rgba(148, 163, 184, 0.2); }
+  </style>
+</head>
+<body class="min-h-screen p-4 sm:p-6">
+  <div class="max-w-7xl mx-auto space-y-4">
+    <header class="panel rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-500/20 text-sky-300 border border-sky-400/40 mono">QNX SDP 8.0 · QEMU x86_64 &amp; RPi5 aarch64le</span>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 mono">/dev/pulseguard ONLINE</span>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-400/40 mono">MIT Open Source (4cd3d2e)</span>
+        </div>
+        <h1 class="text-xl sm:text-2xl font-extrabold mt-2 tracking-tight">QNX-PulseGuard — Zero-Overhead Microkernel Resource-Manager Fleet Watchdog</h1>
+        <p class="text-xs sm:text-sm text-slate-400 mt-0.5">Native <code class="text-sky-300">resmgr_attach("/dev/pulseguard")</code> + <code class="text-emerald-300">SIGEV_PULSE_INIT</code> (<code class="text-amber-300">CLOCK_MONOTONIC</code> 500ms kernel pulse) + synchronous <code class="text-purple-300">MsgReply()</code> JSON telemetry.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btn-register-demo" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-sky-400 text-slate-950 hover:bg-sky-300 transition">1. Write POSIX Leases (_IO_WRITE)</button>
+        <button id="btn-freeze-vision" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-500 text-white hover:bg-rose-400 transition">2. Inject Worker Hang (Simulate Stall)</button>
+        <button id="btn-cat-dev" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-400 text-slate-950 hover:bg-emerald-300 transition">3. cat /dev/pulseguard (MsgReply)</button>
+      </div>
+    </header>
+
+    <!-- Microkernel Telemetry KPIs -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div class="panel rounded-xl p-4">
+        <div class="text-xs text-slate-400">Pathname Device Node</div>
+        <div class="text-xl font-extrabold text-sky-300 mono mt-1">/dev/pulseguard</div>
+        <div class="text-[11px] text-slate-400 mt-1 mono">_FTYPE_ANY · S_IFNAM | 0666</div>
+      </div>
+      <div class="panel rounded-xl p-4">
+        <div class="text-xs text-slate-400">Kernel Monotonic Pulse</div>
+        <div id="kpi-pulses" class="text-xl font-extrabold text-emerald-300 mono mt-1">0 sweeps (500ms)</div>
+        <div class="text-[11px] text-emerald-400 mt-1 mono">0.00% Busy-Wait Polling CPU</div>
+      </div>
+      <div class="panel rounded-xl p-4">
+        <div class="text-xs text-slate-400">Total POSIX Heartbeats</div>
+        <div id="kpi-hb" class="text-xl font-extrabold text-white mono mt-1">0</div>
+        <div class="text-[11px] text-slate-400 mt-1 mono">resmgr_msgread() Zero-Copy IPC</div>
+      </div>
+      <div class="panel rounded-xl p-4">
+        <div class="text-xs text-slate-400">Autonomous Failovers</div>
+        <div id="kpi-rec" class="text-xl font-extrabold text-amber-300 mono mt-1">0</div>
+        <div class="text-[11px] text-slate-400 mt-1 mono">SIGEV_PULSE_PRIO_INHERIT</div>
+      </div>
+    </section>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- Left: QEMU x86_64 Target Shell & Live MsgReply JSON -->
+      <div class="lg:col-span-7 panel rounded-2xl p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-bold text-white">QNX SDP 8.0 QEMU <code class="text-sky-300">x86_64</code> Target Console (<code class="text-emerald-300">procnto-smp-instr</code>)</h2>
+          <span id="uptime-badge" class="text-xs text-slate-400 mono">uptime_ms: 0</span>
+        </div>
+        <div id="qemu-term" class="term-bg rounded-xl p-3.5 h-80 overflow-y-auto text-xs mono space-y-1 text-slate-200"></div>
+        <div class="flex gap-2">
+          <input id="cmd-input" type="text" value="echo &quot;HB arm-controller-2 1124 4000&quot; > /dev/pulseguard" class="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs mono text-sky-200">
+          <button id="btn-exec-cmd" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white mono">Run on QNX Shell</button>
+        </div>
+      </div>
+
+      <!-- Right: Supervised Edge AI & Robotics Worker Slots -->
+      <div class="lg:col-span-5 panel rounded-2xl p-5 flex flex-col justify-between space-y-4">
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="text-base font-bold text-white">Supervised Worker Lease Table (<code class="text-amber-300">g_workers[16]</code>)</h2>
+            <span class="text-[11px] text-sky-300 mono">CLOCK_MONOTONIC</span>
+          </div>
+          <div id="worker-cards" class="space-y-2.5"></div>
+        </div>
+
+        <div>
+          <div class="text-xs font-bold text-slate-300 mb-1.5 mono">Live <code class="text-emerald-300">cat /dev/pulseguard</code> Output (<code class="text-purple-300">io_read → MsgReply</code>)</div>
+          <pre id="json-view" class="term-bg rounded-xl p-3 text-[11px] mono text-emerald-300 overflow-x-auto h-44"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const bootEpoch = performance.now();
+    const state = {
+      pulses: 0,
+      totalHeartbeats: 0,
+      totalRecoveries: 0,
+      workers: []
+    };
+
+    function nowMs() {
+      return Math.round(performance.now() - bootEpoch);
+    }
+
+    function termPrint(line, cls = 'text-slate-200') {
+      const box = document.getElementById('qemu-term');
+      const div = document.createElement('div');
+      div.className = cls;
+      div.textContent = line;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function recordHeartbeat(name, pid, ttlMs, autoRenew = true) {
+      const now = nowMs();
+      let w = state.workers.find(x => x.name === name);
+      if (w) {
+        w.pid = pid;
+        w.lastHb = now;
+        w.ttlMs = ttlMs;
+        w.state = 'HEALTHY';
+        w.autoRenew = autoRenew;
+      } else {
+        state.workers.push({
+          name,
+          pid,
+          lastHb: now,
+          ttlMs,
+          recoveries: 0,
+          state: 'HEALTHY',
+          autoRenew
+        });
+      }
+      state.totalHeartbeats += 1;
+    }
+
+    function formatTelemetryJson() {
+      const now = nowMs();
+      return JSON.stringify({
+        device: '/dev/pulseguard',
+        uptime_ms: now,
+        total_heartbeats: state.totalHeartbeats,
+        total_recoveries: state.totalRecoveries,
+        workers: state.workers.map(w => ({
+          name: w.name,
+          pid: w.pid,
+          age_ms: Math.max(0, now - w.lastHb),
+          ttl_ms: w.ttlMs,
+          recoveries: w.recoveries,
+          state: w.state
+        }))
+      }, null, 2);
+    }
+
+    function renderUi() {
+      const now = nowMs();
+      document.getElementById('uptime-badge').textContent = `uptime_ms: ${now}`;
+      document.getElementById('kpi-pulses').textContent = `${state.pulses} sweeps (500ms)`;
+      document.getElementById('kpi-hb').textContent = String(state.totalHeartbeats);
+      document.getElementById('kpi-rec').textContent = String(state.totalRecoveries);
+      document.getElementById('json-view').textContent = formatTelemetryJson();
+
+      const cards = document.getElementById('worker-cards');
+      if (state.workers.length === 0) {
+        cards.innerHTML = '<div class="rounded-xl bg-slate-950 border border-slate-800 p-3 text-xs text-slate-400 mono">No active leases yet. Write "HB &lt;worker&gt; &lt;pid&gt; &lt;ttl_ms&gt;" to /dev/pulseguard.</div>';
+        return;
+      }
+      cards.innerHTML = state.workers.map(w => {
+        const age = Math.max(0, now - w.lastHb);
+        const pct = Math.min(100, Math.round((age / w.ttlMs) * 100));
+        const healthy = w.state === 'HEALTHY';
+        return `
+          <div class="rounded-xl bg-slate-950 border ${healthy ? 'border-emerald-500/35' : 'border-amber-400/60'} p-3 space-y-1.5">
+            <div class="flex items-center justify-between text-xs mono">
+              <span class="font-bold text-white">${w.name} <span class="text-slate-400">(pid=${w.pid})</span></span>
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold ${healthy ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-400/20 text-amber-300'}">${w.state}</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+              <div class="h-full ${healthy ? 'bg-emerald-400' : 'bg-rose-500'}" style="width:${pct}%"></div>
+            </div>
+            <div class="flex justify-between text-[11px] text-slate-400 mono">
+              <span>age: ${age}ms / ttl: ${w.ttlMs}ms</span>
+              <span>recoveries: ${w.recoveries} · ${w.autoRenew ? 'heartbeat active' : 'HUNG (no write)'}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // 500ms CLOCK_MONOTONIC Kernel Pulse Sweep Loop
+    setInterval(() => {
+      state.pulses += 1;
+      const now = nowMs();
+      for (const w of state.workers) {
+        if (w.autoRenew && (now - w.lastHb) >= Math.max(600, w.ttlMs * 0.45)) {
+          w.lastHb = now;
+          w.state = 'HEALTHY';
+          state.totalHeartbeats += 1;
+        }
+        const elapsed = now - w.lastHb;
+        if (elapsed > w.ttlMs && w.state === 'HEALTHY') {
+          w.state = 'STALE_RECOVERED';
+          w.recoveries += 1;
+          state.totalRecoveries += 1;
+          termPrint(`[QNX-PulseGuard] STALE_LEASE detected on worker=${w.name} pid=${w.pid} elapsed=${elapsed}ms -> Autonomous failover triggered`, 'text-amber-300 font-bold');
+        }
+      }
+      renderUi();
+    }, 500);
+
+    window.addEventListener('DOMContentLoaded', () => {
+      termPrint('host$ source ~/qnx800/qnxsdp-env.sh', 'text-sky-300');
+      termPrint('host$ qcc -Vgcc_ntox86_64 -Wall -Wextra -O2 -o qnx_pulseguard_resmgr src/qnx_pulseguard_resmgr.c', 'text-sky-300');
+      termPrint('qnx8-qemu# /tmp/qnx_pulseguard_resmgr &', 'text-emerald-300');
+      termPrint('[QNX-PulseGuard] Native QNX 8.0 Resource Manager online at /dev/pulseguard', 'text-emerald-400 font-bold');
+
+      document.getElementById('btn-register-demo').addEventListener('click', () => {
+        termPrint('qnx8-qemu# echo "HB vision-infer-0 1042 3000" > /dev/pulseguard', 'text-sky-200');
+        recordHeartbeat('vision-infer-0', 1042, 3000, true);
+        termPrint('qnx8-qemu# echo "HB lidar-fusion-1 1088 15000" > /dev/pulseguard', 'text-sky-200');
+        recordHeartbeat('lidar-fusion-1', 1088, 15000, true);
+        renderUi();
+      });
+
+      document.getElementById('btn-freeze-vision').addEventListener('click', () => {
+        let v = state.workers.find(x => x.name === 'vision-infer-0');
+        if (!v) {
+          recordHeartbeat('vision-infer-0', 1042, 3000, false);
+        } else {
+          v.autoRenew = false;
+        }
+        termPrint('qnx8-qemu# # Simulating hung GPU/NPU thread on vision-infer-0 (pid=1042, 3000ms lease TTL)...', 'text-rose-400');
+        renderUi();
+      });
+
+      document.getElementById('btn-cat-dev').addEventListener('click', () => {
+        termPrint('qnx8-qemu# cat /dev/pulseguard', 'text-emerald-300');
+        termPrint(formatTelemetryJson(), 'text-slate-300');
+      });
+
+      document.getElementById('btn-exec-cmd').addEventListener('click', () => {
+        const raw = document.getElementById('cmd-input').value.trim();
+        termPrint(`qnx8-qemu# ${raw}`, 'text-sky-200');
+        const m = raw.match(/HB\s+([A-Za-z0-9_.-]+)\s+(\d+)\s+(\d+)/);
+        if (m) {
+          recordHeartbeat(m[1], Number(m[2]), Number(m[3]), true);
+        } else if (raw.includes('cat /dev/pulseguard')) {
+          termPrint(formatTelemetryJson(), 'text-slate-300');
+        }
+        renderUi();
+      });
+
+      renderUi();
+    });
+  </script>
+</body>
+</html>
