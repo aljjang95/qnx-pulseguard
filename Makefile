@@ -1,10 +1,10 @@
-# QNX-PulseGuard Makefile (QNX SDP 8.0 Target + Host Simulation Self-Test)
+# QNX-PulseGuard v2.0 Makefile (QNX SDP 8.0 Target + Host Twin Daemon & 14-Test Suite)
 QNX_ARCH ?= gcc_ntox86_64
 QCC ?= qcc
 HOST_CC ?= gcc
-CFLAGS := -Wall -Wextra -O2
+CFLAGS := -std=c11 -Wall -Wextra -Werror -O2 -Iinclude
 
-.PHONY: all qnx qnx-arm64 host-sim test clean
+.PHONY: all qnx qnx-arm64 host-twin test audit clean
 
 all: qnx
 
@@ -16,12 +16,15 @@ qnx:
 qnx-arm64:
 	$(QCC) -Vgcc_ntoaarch64le $(CFLAGS) -o qnx_pulseguard_resmgr_aarch64 src/qnx_pulseguard_resmgr.c
 
-# Build and run POSIX host self-test simulation (Linux / WSL / macOS)
-host-sim:
-	$(HOST_CC) $(CFLAGS) -pthread -o pulseguard_host_sim src/qnx_pulseguard_resmgr.c
+# Build deterministic POSIX Host Twin Daemon (Linux / WSL2 / macOS)
+host-twin:
+	$(HOST_CC) $(CFLAGS) -pthread -o pulseguard_host_twin src/qnx_pulseguard_resmgr.c
 
-test: host-sim
-	./pulseguard_host_sim
+audit:
+	python3 tools/qnx_pulseguard_workbench.py --audit
+
+test: host-twin
+	python3 tests/test_pulseguard_suite.py
 
 clean:
-	rm -f qnx_pulseguard_resmgr qnx_pulseguard_resmgr_aarch64 pulseguard_host_sim
+	rm -f qnx_pulseguard_resmgr qnx_pulseguard_resmgr_aarch64 pulseguard_host_twin

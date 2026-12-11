@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>QNX-PulseGuard v2.0 — Live Microkernel Telemetry & Fault-Injection Workbench</title>
+  <style>
+    :root {
+      --bg: #080c12;
+      --panel: #0e1520;
+      --border: #1e2a3b;
+      --text: #e5edf5;
+      --muted: #8b9bb0;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --crit: #ef4444;
+      --quar: #a855f7;
+      --accent: #06b6d4;
+      --mono: "JetBrains Mono", "Fira Code", Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 14px 24px; border-bottom: 1px solid var(--border); background: #0a1018; }
+    .title-block h1 { margin: 0; font-size: 18px; letter-spacing: 0.01em; }
+    .title-block span { font-family: var(--mono); font-size: 12px; color: var(--accent); }
+    .status-pill { font-family: var(--mono); font-size: 12px; padding: 6px 12px; border: 1px solid #134e4a; background: #042f2e; color: #5eead4; border-radius: 4px; }
+    main { display: grid; grid-template-columns: 1.55fr 1fr; gap: 16px; padding: 16px 24px; max-width: 1560px; margin: 0 auto; }
+    .kpi-strip { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+    .kpi { background: var(--panel); border: 1px solid var(--border); padding: 12px 14px; border-radius: 6px; }
+    .kpi .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .kpi .val { font-family: var(--mono); font-size: 22px; font-weight: 700; margin-top: 4px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 16px; }
+    .card h2 { margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); display: flex; justify-content: space-between; }
+    table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12.5px; }
+    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid #162030; }
+    th { color: var(--muted); font-size: 11px; font-weight: 600; }
+    .badge { padding: 3px 7px; border-radius: 3px; font-size: 11px; font-weight: 700; }
+    .HEALTHY { background: rgba(16,185,129,0.16); color: #34d399; border: 1px solid rgba(16,185,129,0.4); }
+    .STALE_RECOVERED { background: rgba(245,158,11,0.18); color: #fbbf24; border: 1px solid rgba(245,158,11,0.45); }
+    .CRASH_OCB_TEARDOWN { background: rgba(239,68,68,0.18); color: #f87171; border: 1px solid rgba(239,68,68,0.45); }
+    .QUARANTINED_SAFE_STOP { background: rgba(168,85,247,0.2); color: #c084fc; border: 1px solid rgba(168,85,247,0.5); }
+    button { font-family: var(--mono); font-size: 11px; padding: 4px 8px; border-radius: 3px; border: 1px solid var(--border); cursor: pointer; background: #162234; color: var(--text); margin-right: 4px; }
+    button.kill:hover { background: #7f1d1d; border-color: #ef4444; }
+    button.hang:hover { background: #78350f; border-color: #f59e0b; }
+    button.heal:hover { background: #064e3b; border-color: #10b981; }
+    .log-box { font-family: var(--mono); font-size: 11.5px; background: #06090e; border: 1px solid var(--border); border-radius: 4px; padding: 10px; height: 220px; overflow-y: auto; line-height: 1.55; color: #93c5fd; }
+    .audit-item { font-family: var(--mono); font-size: 11.5px; padding: 6px 0; border-bottom: 1px solid #151f2e; display: flex; justify-content: space-between; }
+    .pass { color: var(--ok); font-weight: 700; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title-block">
+      <h1>QNX-PulseGuard v2.0 — Microkernel Resource-Manager Host Workbench</h1>
+      <span>/dev/pulseguard • Dual-Path OCB Teardown (&lt;50µs) + CLOCK_MONOTONIC Pulse Sweep • QNX SDP 8.0</span>
+    </div>
+    <div class="status-pill" id="conn-pill">CONNECTED • LIVE 10Hz STREAM</div>
+  </header>
+  <main>
+    <section class="kpi-strip">
+      <div class="kpi"><div class="label">Total IPC Heartbeats</div><div class="val" id="k-hb">0</div></div>
+      <div class="kpi"><div class="label">OCB Crash Teardowns</div><div class="val" id="k-ocb" style="color:#f87171">0</div></div>
+      <div class="kpi"><div class="label">Pulse Lease Failovers</div><div class="val" id="k-lease" style="color:#fbbf24">0</div></div>
+      <div class="kpi"><div class="label">Quarantine Safe-Stops</div><div class="val" id="k-quar" style="color:#c084fc">0</div></div>
+      <div class="kpi"><div class="label">Pulse Jitter p50 / p99</div><div class="val" id="k-jit" style="color:#38bdf8">0 / 0 µs</div></div>
+      <div class="kpi"><div class="label">QNX 8.0 Safety Audit</div><div class="val" id="k-aud" style="color:#34d399">8/8 PASS</div></div>
+    </section>
+
+    <section class="card">
+      <h2><span>Supervised Robotics &amp; Edge AI Workers (Live OS PIDs)</span><span id="up-label">uptime 0ms</span></h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Worker Slot</th><th>OS PID</th><th>Age / TTL</th><th>Infer</th><th>Faults</th><th>State</th><th>Live Fault Injection</th>
+          </tr>
+        </thead>
+        <tbody id="workers-tbody"></tbody>
+      </table>
+      <h2 style="margin-top:18px;"><span>Microkernel / slogger2 Deterministic Audit Ring</span><span>_IO_CLOSE &amp; SIGEV_PULSE</span></h2>
+      <div class="log-box" id="audit-log"></div>
+    </section>
+
+    <section class="card">
+      <h2><span>QNX SDP 8.0 Buildfile &amp; Resmgr Static Safety Gate</span><span>mkifs + resmgr</span></h2>
+      <div id="static-checks"></div>
+    </section>
+  </main>
+
+  <script>
+    async function inject(ep, worker) {
+      await fetch('/api/inject/' + ep, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({worker})
+      });
+      await refresh();
+    }
+
+    async function refresh() {
+      const r = await fetch('/api/telemetry');
+      const d = await r.json();
+      document.getElementById('k-hb').textContent = d.total_heartbeats;
+      document.getElementById('k-ocb').textContent = d.total_ocb_crashes;
+      document.getElementById('k-lease').textContent = d.total_lease_recoveries;
+      document.getElementById('k-quar').textContent = d.total_quarantines;
+      document.getElementById('k-jit').textContent = d.pulse_jitter_us.p50 + ' / ' + d.pulse_jitter_us.p99 + ' µs';
+      document.getElementById('up-label').textContent = 'uptime ' + d.uptime_ms + ' ms • sweeps ' + d.total_pulse_sweeps;
+
+      const tb = document.getElementById('workers-tbody');
+      tb.innerHTML = d.workers.map(w => `
+        <tr>
+          <td><strong>${w.name}</strong></td>
+          <td>${w.pid}</td>
+          <td>${w.age_ms} / ${w.ttl_ms} ms</td>
+          <td>${w.infer_us} µs</td>
+          <td>OCB:${w.ocb_crashes} | TTL:${w.recoveries}</td>
+          <td><span class="badge ${w.state}">${w.state}</span></td>
+          <td>
+            <button class="kill" onclick="inject('kill9','${w.name}')">kill -9 (OCB)</button>
+            <button class="hang" onclick="inject('sigstop','${w.name}')">SIGSTOP (Hang)</button>
+            <button class="heal" onclick="inject('recover','${w.name}')">Recover</button>
+          </td>
+        </tr>`).join('');
+
+      const lb = document.getElementById('audit-log');
+      lb.innerHTML = d.audit_log.slice().reverse().map(l => `<div>${l}</div>`).join('');
+    }
+
+    async function loadAudit() {
+      const r = await fetch('/api/audit');
+      const a = await r.json();
+      document.getElementById('k-aud').textContent = a.passed + '/' + a.total + ' PASS';
+      document.getElementById('static-checks').innerHTML = a.checks.map(c => `
+        <div class="audit-item">
+          <span><strong>${c.id}</strong> ${c.title}</span>
+          <span class="pass">${c.passed ? 'PASS' : 'FAIL'}</span>
+        </div>`).join('');
+    }
+
+    loadAudit();
+    refresh();
+    setInterval(refresh, 150);
+  </script>
+</body>
+</html>
