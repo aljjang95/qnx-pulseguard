@@ -1,0 +1,6 @@
+﻿pulseguard_host_twin
+qnx_pulseguard_resmgr
+qnx_pulseguard_resmgr_aarch64
+__pycache__/
+*.pyc
+
